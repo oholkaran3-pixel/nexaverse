@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NexaVerse – 3D AI Smart Ecosystem</title>
+<style>
+:root{--bg:#0b0b1a;--card:rgba(255,255,255,.07);--tx:#eef;--ac:#22d3ee;--pu:#8b5cf6}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:radial-gradient(circle at 20% 0,#2a1b5a,var(--bg));color:var(--tx);min-height:100vh}
+header,main{max-width:1100px;margin:auto;padding:12px 16px}header{display:flex;justify-content:space-between;align-items:center}
+h1{background:linear-gradient(90deg,var(--ac),var(--pu));-webkit-background-clip:text;color:transparent;margin:0}
+.card{background:var(--card);border:1px solid #fff2;border-radius:14px;padding:16px;backdrop-filter:blur(8px);margin:12px 0}
+input,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #fff4;background:#0006;color:var(--tx)}
+button{cursor:pointer;background:linear-gradient(90deg,var(--pu),#0891b2);border:0}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+#city{width:100%;height:340px;border-radius:12px;touch-action:none}.hidden{display:none}
+.bar{display:flex;align-items:flex-end;gap:2px;height:90px}.bar i{flex:1;background:var(--ac);min-height:2px}
+.sim{font-size:.8rem;color:#fc6}#chat p{margin:.3rem 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<header><h1>NexaVerse</h1><nav aria-label="Main"><span id="who"></span> <button id="out" class="hidden">Log out</button></nav></header>
+<main>
+<section id="auth" class="card" aria-labelledby="ah"><h2 id="ah">Next-Gen Digital Experiences: a 3D AI smart city</h2>
+<p>Explore energy, water and environment data in an interactive city. Data is <b>simulated</b>.</p>
+<label>Email <input id="em" type="email" autocomplete="username"></label>
+<label>Name <input id="nm" autocomplete="name"></label>
+<label>Password (8+ chars) <input id="pw" type="password" autocomplete="current-password"></label>
+<p><button id="li">Log in</button> <button id="re">Register</button></p><p id="msg" role="alert"></p></section>
+<div id="app" class="hidden">
+<section class="card"><h2>3D city <span class="sim">(simulated data)</span></h2>
+<canvas id="city" role="img" aria-label="Interactive 3D city. Use the building list below for keyboard access." tabindex="0"></canvas>
+<p>Drag to rotate, scroll to zoom, click a building.</p>
+<div id="blist" role="group" aria-label="Buildings (2D alternative)"></div><div id="info" aria-live="polite"></div></section>
+<div class="grid">
+<section class="card"><h2>Energy (30-day total, kWh)</h2><div class="bar" id="t-energy" role="img" aria-label="Energy trend"></div></section>
+<section class="card"><h2>Water (30-day total, L)</h2><div class="bar" id="t-water" role="img" aria-label="Water trend"></div></section>
+<section class="card"><h2>Air quality (AQI)</h2><div class="bar" id="t-aqi" role="img" aria-label="AQI trend"></div></section></div>
+<section class="card"><h2>Nexa AI</h2><div id="chat" aria-live="polite"></div>
+<label>Ask <input id="q" placeholder="How is energy usage?"></label> <button id="ask">Send</button></section>
+<section class="card"><h2>Reports and settings</h2><button id="csv">Export CSV</button> <button id="prt">Print</button>
+<label><input type="checkbox" id="th"> Light theme</label> <button id="sv">Save settings</button><p id="smsg" role="status"></p></section>
+<section class="card hidden" id="adm"><h2>Admin: users</h2><ul id="ul"></ul><button id="rs">Reseed demo data</button></section>
+</div></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);let T="";
+const api=async(p,o={})=>{const r=await fetch("/api/"+p,{...o,headers:{"Content-Type":"application/json",Authorization:"Bearer "+T,...o.headers}});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(typeof e.detail=="string"?e.detail:"Request failed")}return r};
+const j=async(p,o)=>(await api(p,o)).json();
+const body=()=>JSON.stringify({email:$("em").value,name:$("nm").value||"User",password:$("pw").value});
+$("re").onclick=async()=>{try{await j("register",{method:"POST",body:body()});$("msg").textContent="Registered. Now log in."}catch(e){$("msg").textContent=e.message}};
+$("li").onclick=async()=>{try{const r=await j("login",{method:"POST",body:body()});T=r.token;$("who").textContent=r.name+" ("+r.role+")";
+ $("auth").classList.add("hidden");$("app").classList.remove("hidden");$("out").classList.remove("hidden");if(r.role=="admin")admin();load()}catch(e){$("msg").textContent=e.message}};
+$("out").onclick=()=>location.reload();
+const ic=(el,pts)=>{el.replaceChildren();const m=Math.max(...pts.map(p=>p.v));pts.forEach(p=>{const i=document.createElement("i");i.style.height=p.v/m*100+"%";i.title="Day "+p.day+": "+p.v;el.append(i)})};
+function show(b){const d=$("info");d.replaceChildren();const h=document.createElement("h3");h.textContent=b.name+" ("+b.kind+")";const p=document.createElement("p");
+ p.textContent=`Energy ${b.energy} kWh/day, solar ${b.solar}, water ${b.water} L/day, AQI ${b.aqi}, ${b.temp}°C, ${b.humidity}% humidity`;d.append(h,p)}
+async function load(){const {buildings}=await j("buildings");
+ buildings.forEach(b=>{const x=document.createElement("button");x.textContent=b.name;x.onclick=()=>show(b);$("blist").append(x," ")});
+ for(const m of["energy","water","aqi"])ic($("t-"+m),(await j("trend/"+m)).points);
+ try{city(buildings)}catch(e){$("city").classList.add("hidden")}}
+function city(bs){const cv=$("city"),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,2,.1,100),rd=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+ const col={residential:0x8b5cf6,commercial:0x22d3ee,industrial:0x64748b,energy:0xfacc15,water:0x3b82f6,environment:0x22c55e};
+ sc.add(new THREE.AmbientLight(0xffffff,.6));const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(5,10,5);sc.add(dl);
+ const g=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshStandardMaterial({color:0x111827}));g.rotation.x=-Math.PI/2;sc.add(g);
+ const ms=bs.map((b,i)=>{const h=1.5+b.energy/250,m=new THREE.Mesh(new THREE.BoxGeometry(2,h,2),new THREE.MeshStandardMaterial({color:col[b.kind]}));
+  m.position.set((i%3-1)*4.5,h/2,(Math.floor(i/3)-.5)*4.5);m.userData=b;sc.add(m);return m});
+ let a=.6,r=16;const rz=()=>{rd.setSize(cv.clientWidth,cv.clientHeight,false);cam.aspect=cv.clientWidth/cv.clientHeight;cam.updateProjectionMatrix()};
+ addEventListener("resize",rz);rz();let dn=null,mv=0;
+ cv.onpointerdown=e=>{dn=e.clientX;mv=0};cv.onpointermove=e=>{if(dn!=null){a+=(e.clientX-dn)*.01;mv+=Math.abs(e.clientX-dn);dn=e.clientX}};
+ cv.onpointerup=e=>{dn=null;if(mv<4){const R=cv.getBoundingClientRect(),rc=new THREE.Raycaster();rc.setFromCamera({x:(e.clientX-R.left)/R.width*2-1,y:-((e.clientY-R.top)/R.height*2-1)},cam);
+  const h=rc.intersectObjects(ms)[0];if(h)show(h.object.userData)}};
+ cv.onwheel=e=>{e.preventDefault();r=Math.min(30,Math.max(6,r+e.deltaY*.01))};
+ (function f(){cam.position.set(Math.sin(a)*r,r*.6,Math.cos(a)*r);cam.lookAt(0,1,0);rd.render(sc,cam);requestAnimationFrame(f)})()}
+$("ask").onclick=async()=>{const q=$("q").value;if(!q)return;try{const r=await j("assistant",{method:"POST",body:JSON.stringify({question:q})});
+ for(const t of["You: "+q,"Nexa: "+r.answer]){const p=document.createElement("p");p.textContent=t;$("chat").append(p)}$("q").value=""}catch(e){$("chat").append(e.message)}};
+$("csv").onclick=async()=>{const b=await(await api("report.csv")).blob();const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="nexaverse-report.csv";a.click()};
+$("prt").onclick=()=>window.print();
+$("sv").onclick=async()=>{try{await j("me/settings",{method:"PUT",body:JSON.stringify({theme:$("th").checked?"light":"dark"})});
+ document.body.style.filter=$("th").checked?"invert(1) hue-rotate(180deg)":"";$("smsg").textContent="Saved."}catch(e){$("smsg").textContent=e.message}};
+async function admin(){$("adm").classList.remove("hidden");(await j("admin/users")).forEach(u=>{const l=document.createElement("li");l.textContent=u.email+" – "+u.role;$("ul").append(l)});
+ $("rs").onclick=async()=>{await j("admin/reseed",{method:"POST"});location.reload()}}
+</script></body></html>
